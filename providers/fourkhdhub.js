@@ -34,7 +34,7 @@ function _domains() {
 function getInfo() {
   return {
     name: '4K HDHub', lang: 'en', baseUrl: 'https://4khdhub.link',
-    logo: 'https://4khdhub.link/favicon.ico', type: 'movie', version: '1.0.7'
+    logo: 'https://4khdhub.link/favicon.ico', type: 'movie', version: '1.0.8'
   };
 }
 
@@ -86,14 +86,17 @@ function search(query, page, opts) {
   }).catch(function () { return []; });
 }
 
+// Shared by getHome (page 1) and getHomePage (page 2+, looked up by id).
+var _HOME_ROWS = [
+  { title: 'Latest Movies', id: 'latest-movies', path: '/category/movies' },
+  { title: 'Latest Episodes', id: 'latest-episodes', path: '/category/series' },
+  { title: '4K HDR', id: '4k-hdr', path: '/category/2160p-HDR' },
+  { title: 'Hindi Movies', id: 'hindi-movies', path: '/category/hindi-movies' },
+  { title: 'Korean Series', id: 'korean-series', path: '/category/korean-series' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Latest Movies', id: 'latest-movies', path: '/category/movies' },
-    { title: 'Latest Episodes', path: '/category/series' },
-    { title: '4K HDR', path: '/category/2160p-HDR' },
-    { title: 'Hindi Movies', path: '/category/hindi-movies' },
-    { title: 'Korean Series', path: '/category/korean-series' }
-  ];
+  var rows = _HOME_ROWS;
   return _domains().then(function (d) {
     return Promise.all(rows.map(function (row) {
       return _get(d.main + row.path, d.main + '/').then(function (html) {
@@ -103,20 +106,16 @@ function getHome(opts) {
   }).catch(function () { return []; });
 }
 
-// Infinite-scroll pages for rows that opt in via a stable `id` in getHome.
-// Page 1 comes from getHome; the app asks for page 2, 3, ... until [].
+// Infinite-scroll pages for every row — all of them opt in via a stable
+// `id` in getHome. Page 1 comes from getHome; the app asks for page 2, 3,
+// ... until [].
 function getHomePage(rowId, page, opts) {
-  if (rowId !== 'latest-movies' || page < 2) return Promise.resolve([]);
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
   return _domains().then(function (d) {
-    return _get(d.main + '/category/movies/page/' + page + '/', d.main + '/')
-      .then(function (html) {
-        return _cards(html, d.main).map(function (it) {
-          return {
-            id: it.id || it.url, title: it.title, url: it.url,
-            cover: it.cover, type: 'movie', sourceId: SOURCE_ID
-          };
-        });
-      }).catch(function () { return []; });
+    return _get(d.main + row.path + '/page/' + page + '/', d.main + '/')
+      .then(function (html) { return _cards(html, d.main); })
+      .catch(function () { return []; });
   }).catch(function () { return []; });
 }
 

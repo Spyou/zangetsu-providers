@@ -24,12 +24,12 @@ function fakeFetch(url) {
   if (String(url).indexOf('domains.json') !== -1) {
     return ok(JSON.stringify({ '4khdhub': MAIN }));
   }
-  var m = String(url).match(/\/category\/movies\/page\/(\d+)\//);
+  var m = String(url).match(/\/(category\/[^/]+)\/page\/(\d+)\//);
   if (m) {
-    var n = parseInt(m[1], 10);
+    var n = parseInt(m[2], 10);
     return ok(n <= 2 ? cards(n) : '');
   }
-  if (String(url).indexOf('/category/movies') !== -1) return ok(cards(1));
+  if (String(url).indexOf('/category/') !== -1) return ok(cards(1));
   return ok('');
 }
 
@@ -46,12 +46,11 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
 
-test('getHome marks only Latest Movies with a stable row id', async () => {
+test('getHome gives every row a stable id', async () => {
   const rows = await ctx.getHome({});
-  const latest = rows.find(function (r) { return r.title === 'Latest Movies'; });
-  assert.equal(latest.id, 'latest-movies');
   for (const row of rows) {
-    if (row !== latest) assert.equal(row.id, undefined);
+    assert.equal(typeof row.id, 'string');
+    assert.ok(row.id.length > 0);
   }
 });
 
@@ -80,6 +79,14 @@ test('getHomePage returns [] for page 1', async () => {
   assert.equal((await ctx.getHomePage('latest-movies', 1, {})).length, 0);
 });
 
+test('getHomePage pages other rows too, by their own id', async () => {
+  const items = await ctx.getHomePage('4k-hdr', 2, {});
+  assert.ok(items.length > 0);
+  assert.ok(requested.some(function (u) {
+    return u.indexOf('/category/2160p-HDR/page/2/') !== -1;
+  }));
+});
+
 test('getHomePage returns [] for an unknown row id', async () => {
-  assert.equal((await ctx.getHomePage('4k-hdr', 2, {})).length, 0);
+  assert.equal((await ctx.getHomePage('not-a-row', 2, {})).length, 0);
 });
