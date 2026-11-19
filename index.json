@@ -15,7 +15,7 @@
     {
       "id": "fourkhdhub",
       "name": "4K HDHub",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "type": "movie",
       "lang": "en",
       "file": "providers/fourkhdhub.js",

@@ -34,7 +34,7 @@ function _domains() {
 function getInfo() {
   return {
     name: '4K HDHub', lang: 'en', baseUrl: 'https://4khdhub.link',
-    logo: 'https://4khdhub.link/favicon.ico', type: 'movie', version: '1.0.6'
+    logo: 'https://4khdhub.link/favicon.ico', type: 'movie', version: '1.0.7'
   };
 }
 
@@ -88,7 +88,7 @@ function search(query, page, opts) {
 
 function getHome(opts) {
   var rows = [
-    { title: 'Latest Movies', path: '/category/movies' },
+    { title: 'Latest Movies', id: 'latest-movies', path: '/category/movies' },
     { title: 'Latest Episodes', path: '/category/series' },
     { title: '4K HDR', path: '/category/2160p-HDR' },
     { title: 'Hindi Movies', path: '/category/hindi-movies' },
@@ -97,9 +97,26 @@ function getHome(opts) {
   return _domains().then(function (d) {
     return Promise.all(rows.map(function (row) {
       return _get(d.main + row.path, d.main + '/').then(function (html) {
-        return { title: row.title, items: _cards(html, d.main) };
-      }).catch(function () { return { title: row.title, items: [] }; });
+        return { title: row.title, id: row.id, items: _cards(html, d.main) };
+      }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
     }));
+  }).catch(function () { return []; });
+}
+
+// Infinite-scroll pages for rows that opt in via a stable `id` in getHome.
+// Page 1 comes from getHome; the app asks for page 2, 3, ... until [].
+function getHomePage(rowId, page, opts) {
+  if (rowId !== 'latest-movies' || page < 2) return Promise.resolve([]);
+  return _domains().then(function (d) {
+    return _get(d.main + '/category/movies/page/' + page + '/', d.main + '/')
+      .then(function (html) {
+        return _cards(html, d.main).map(function (it) {
+          return {
+            id: it.id || it.url, title: it.title, url: it.url,
+            cover: it.cover, type: 'movie', sourceId: SOURCE_ID
+          };
+        });
+      }).catch(function () { return []; });
   }).catch(function () { return []; });
 }
 
