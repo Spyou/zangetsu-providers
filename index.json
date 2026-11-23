@@ -5,7 +5,7 @@
     {
       "id": "anikoto",
       "name": "AniKoto",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "type": "anime",
       "lang": "en",
       "file": "providers/anikoto.js",
@@ -25,7 +25,7 @@
     {
       "id": "uhdmovies",
       "name": "UHD Movies",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "type": "movie",
       "lang": "en",
       "file": "providers/uhdmovies.js",
@@ -35,7 +35,7 @@
     {
       "id": "hdhub4u",
       "name": "HDHub4u",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "type": "movie",
       "lang": "en",
       "file": "providers/hdhub4u.js",
@@ -55,7 +55,7 @@
     {
       "id": "vegamovies",
       "name": "VegaMovies",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "type": "movie",
       "lang": "hi",
       "file": "providers/vegamovies.js",
@@ -65,7 +65,7 @@
     {
       "id": "multimovies",
       "name": "MultiMovies",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "type": "movie",
       "lang": "hi",
       "file": "providers/multimovies.js",
@@ -85,7 +85,7 @@
     {
       "id": "torbox",
       "name": "TorBox",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "type": "movie",
       "lang": "en",
       "file": "providers/torbox.js",
@@ -95,7 +95,7 @@
     {
       "id": "kartoons",
       "name": "Kartoons",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "type": "anime",
       "lang": "en",
       "file": "providers/kartoons.js",

@@ -36,7 +36,7 @@ function _domains() {
 function getInfo() {
   return {
     name: 'HDHub4u', lang: 'hi', baseUrl: FALLBACK,
-    logo: FALLBACK + '/favicon.ico', type: 'movie', version: '1.2.4'
+    logo: FALLBACK + '/favicon.ico', type: 'movie', version: '1.2.5'
   };
 }
 
@@ -86,20 +86,31 @@ function _cards(html, main) {
   return out;
 }
 
+var _HOME_ROWS = [
+  { title: 'Latest', id: 'latest', path: '/' },
+  { title: 'Bollywood', id: 'bollywood', path: '/category/bollywood-movies/' },
+  { title: 'Hollywood', id: 'hollywood', path: '/category/hollywood-movies/' },
+  { title: 'Hindi Dubbed', id: 'hindi-dubbed', path: '/category/hindi-dubbed/' },
+  { title: 'Web Series', id: 'web-series', path: '/category/web-series/' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Latest', path: '/' },
-    { title: 'Bollywood', path: '/category/bollywood-movies/' },
-    { title: 'Hollywood', path: '/category/hollywood-movies/' },
-    { title: 'Hindi Dubbed', path: '/category/hindi-dubbed/' },
-    { title: 'Web Series', path: '/category/web-series/' }
-  ];
   return _domains().then(function (d) {
-    return Promise.all(rows.map(function (row) {
+    return Promise.all(_HOME_ROWS.map(function (row) {
       return _get(d.main + row.path, d.main + '/').then(function (html) {
-        return { title: row.title, items: _cards(html, d.main) };
-      }).catch(function () { return { title: row.title, items: [] }; });
+        return { title: row.title, id: row.id, items: _cards(html, d.main) };
+      }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
     }));
+  }).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _domains().then(function (d) {
+    return _get(d.main + row.path + 'page/' + page + '/', d.main + '/')
+      .then(function (html) { return _cards(html, d.main); })
+      .catch(function () { return []; });
   }).catch(function () { return []; });
 }
 

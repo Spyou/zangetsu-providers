@@ -12,7 +12,7 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'Kartoons', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.2' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.3' };
 }
 
 function getSettings() {
@@ -115,19 +115,28 @@ function search(query, page, opts) {
     .catch(function () { return []; });
 }
 
+var _HOME_ROWS = [
+  { title: 'Popular Shows', id: 'popular-shows', path: 'catalog/show?catalog=popular' },
+  { title: 'Trending Shows', id: 'trending-shows', path: 'catalog/show?catalog=trending' },
+  { title: 'Popular Movies', id: 'popular-movies', path: 'catalog/movie?catalog=popular' },
+  { title: 'Latest Shows', id: 'latest-shows', path: 'catalog/show?catalog=latest' },
+  { title: 'Latest Movies', id: 'latest-movies', path: 'catalog/movie?catalog=latest' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Popular Shows', path: 'catalog/show?catalog=popular' },
-    { title: 'Trending Shows', path: 'catalog/show?catalog=trending' },
-    { title: 'Popular Movies', path: 'catalog/movie?catalog=popular' },
-    { title: 'Latest Shows', path: 'catalog/show?catalog=latest' },
-    { title: 'Latest Movies', path: 'catalog/movie?catalog=latest' }
-  ];
-  return Promise.all(rows.map(function (row) {
+  return Promise.all(_HOME_ROWS.map(function (row) {
     return _j(row.path + '&page=1&limit=20').then(function (j) {
-      return { title: row.title, items: _cards(j && j.success && j.data) };
-    }).catch(function () { return { title: row.title, items: [] }; });
+      return { title: row.title, id: row.id, items: _cards(j && j.success && j.data) };
+    }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
   })).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _j(row.path + '&page=' + page + '&limit=20').then(function (j) {
+    return _cards(j && j.success && j.data);
+  }).catch(function () { return []; });
 }
 
 function _parseUrl(url) {

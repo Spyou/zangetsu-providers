@@ -26,7 +26,7 @@ var _ZIP_ONLY = /\.zip$/i;
 function getInfo() {
   return {
     name: 'TorBox', lang: 'en', baseUrl: 'https://torbox.app',
-    logo: 'https://torbox.app/favicon.ico', type: 'movie', version: '1.0.0'
+    logo: 'https://torbox.app/favicon.ico', type: 'movie', version: '1.0.1'
   };
 }
 
@@ -434,29 +434,37 @@ function search(query, page, opts) {
     .catch(function () { return []; });
 }
 
+var _HOME_ROWS = [
+  { title: 'Trending Movies', id: 'trending-movies', path: '/trending/movie/week', kind: 'movie' },
+  { title: 'Trending Series', id: 'trending-series', path: '/trending/tv/week', kind: 'tv' },
+  { title: 'Popular Movies', id: 'popular-movies', path: '/movie/popular', kind: 'movie' },
+  { title: 'Popular Series', id: 'popular-series', path: '/tv/popular', kind: 'tv' }
+];
+
+function _homeItems(j, kind) {
+  var out = [], res = (j && j.results) || [];
+  for (var i = 0; i < res.length; i++) {
+    var r = res[i];
+    r.media_type = kind;
+    var it = _itemFromTmdb(r);
+    if (it) out.push(it);
+  }
+  return out;
+}
+
 function getHome(opts) {
-  return Promise.all([
-    _tj(_TMDB + '/trending/movie/week'),
-    _tj(_TMDB + '/trending/tv/week'),
-    _tj(_TMDB + '/movie/popular'),
-    _tj(_TMDB + '/tv/popular')
-  ]).then(function (all) {
-    function mapKind(j, kind) {
-      var out = [], res = (j && j.results) || [];
-      for (var i = 0; i < res.length; i++) {
-        var r = res[i];
-        r.media_type = kind;
-        var it = _itemFromTmdb(r);
-        if (it) out.push(it);
-      }
-      return out;
-    }
-    return [
-      { title: 'Trending Movies', items: mapKind(all[0], 'movie') },
-      { title: 'Trending Series', items: mapKind(all[1], 'tv') },
-      { title: 'Popular Movies', items: mapKind(all[2], 'movie') },
-      { title: 'Popular Series', items: mapKind(all[3], 'tv') }
-    ];
+  return Promise.all(_HOME_ROWS.map(function (row) {
+    return _tj(_TMDB + row.path).then(function (j) {
+      return { title: row.title, id: row.id, items: _homeItems(j, row.kind) };
+    }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
+  })).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _tj(_TMDB + row.path + '?page=' + page).then(function (j) {
+    return _homeItems(j, row.kind);
   }).catch(function () { return []; });
 }
 

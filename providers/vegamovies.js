@@ -29,7 +29,7 @@ function _domains() {
 function getInfo() {
   return {
     name: 'VegaMovies', lang: 'hi', baseUrl: DEFAULT_MAIN,
-    logo: DEFAULT_MAIN + '/favicon.ico', type: 'movie', version: '1.0.4'
+    logo: DEFAULT_MAIN + '/favicon.ico', type: 'movie', version: '1.0.5'
   };
 }
 
@@ -87,22 +87,33 @@ function _cards(html, main) {
   return out;
 }
 
+var _HOME_ROWS = [
+  { title: 'Latest', id: 'latest', path: '/' },
+  // The /category/ prefix now 301s to the bare path — go straight there so a
+  // row still fills when redirects aren't followed.
+  { title: 'Netflix', id: 'netflix', path: '/web-series/netflix/' },
+  { title: 'Amazon Prime', id: 'amazon-prime', path: '/web-series/amazon-prime-video/' },
+  { title: 'Anime Series', id: 'anime-series', path: '/anime-series/' },
+  { title: 'Korean Series', id: 'korean-series', path: '/korean-series/' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Latest', path: '/' },
-    // The /category/ prefix now 301s to the bare path — go straight there so a
-    // row still fills when redirects aren't followed.
-    { title: 'Netflix', path: '/web-series/netflix/' },
-    { title: 'Amazon Prime', path: '/web-series/amazon-prime-video/' },
-    { title: 'Anime Series', path: '/anime-series/' },
-    { title: 'Korean Series', path: '/korean-series/' }
-  ];
   return _domains().then(function (main) {
-    return Promise.all(rows.map(function (row) {
+    return Promise.all(_HOME_ROWS.map(function (row) {
       return _get(main + row.path, main + '/').then(function (html) {
-        return { title: row.title, items: _cards(html, main) };
-      }).catch(function () { return { title: row.title, items: [] }; });
+        return { title: row.title, id: row.id, items: _cards(html, main) };
+      }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
     }));
+  }).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _domains().then(function (main) {
+    return _get(main + row.path + 'page/' + page + '/', main + '/')
+      .then(function (html) { return _cards(html, main); })
+      .catch(function () { return []; });
   }).catch(function () { return []; });
 }
 

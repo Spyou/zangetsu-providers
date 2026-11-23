@@ -38,7 +38,7 @@ function getInfo() {
     // no /favicon.ico on this install, the theme icon is the only one served
     logo: DEFAULT_MAIN + '/wp-content/uploads/2024/01/'
       + 'cropped-CompressJPEG.online_512x512_image-192x192.png',
-    type: 'movie', version: '1.0.3'
+    type: 'movie', version: '1.0.4'
   };
 }
 
@@ -107,21 +107,32 @@ function _searchCards(html, main) {
   return out;
 }
 
+var _HOME_ROWS = [
+  { title: 'Latest Movies', id: 'latest-movies', path: '/movies/' },
+  { title: 'Latest TV Shows', id: 'latest-tv-shows', path: '/tvshows/' },
+  { title: 'Bollywood', id: 'bollywood', path: '/genre/bollywood-movies/' },
+  { title: 'Anime (Hindi)', id: 'anime-hindi', path: '/genre/anime-hindi/' },
+  { title: 'Action', id: 'action', path: '/genre/action/' },
+  { title: 'Animation', id: 'animation', path: '/genre/animation/' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Latest Movies', path: '/movies/' },
-    { title: 'Latest TV Shows', path: '/tvshows/' },
-    { title: 'Bollywood', path: '/genre/bollywood-movies/' },
-    { title: 'Anime (Hindi)', path: '/genre/anime-hindi/' },
-    { title: 'Action', path: '/genre/action/' },
-    { title: 'Animation', path: '/genre/animation/' }
-  ];
   return _main().then(function (main) {
-    return Promise.all(rows.map(function (row) {
+    return Promise.all(_HOME_ROWS.map(function (row) {
       return _get(main + row.path, main + '/').then(function (html) {
-        return { title: row.title, items: _cards(html, main) };
-      }).catch(function () { return { title: row.title, items: [] }; });
+        return { title: row.title, id: row.id, items: _cards(html, main) };
+      }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
     }));
+  }).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _main().then(function (main) {
+    return _get(main + row.path + 'page/' + page + '/', main + '/')
+      .then(function (html) { return _cards(html, main); })
+      .catch(function () { return []; });
   }).catch(function () { return []; });
 }
 

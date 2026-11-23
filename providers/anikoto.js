@@ -37,7 +37,7 @@ var MAPPER = 'https://mapper.nekostream.site/api/mal/';
 
 function getInfo() {
   return { name: 'AniKoto', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.8' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.9' };
 }
 
 // MegaPlay/VidWish: getSourcesNew is the endpoint their player hits; both routes
@@ -205,7 +205,7 @@ function getHome(opts) {
     var top = _gridCards(s['top-anime']);
     if (top.length) rows.push({ title: 'Top Anime', items: top });
     var recent = _gridCards(s['recent-update']);
-    if (recent.length) rows.push({ title: 'Recently Updated', items: recent });
+    if (recent.length) rows.push({ title: 'Recently Updated', id: 'recently-updated', items: recent });
     return rows;
   }).catch(function () { return []; }).then(function (rows) {
     if (rows.length) return rows;
@@ -213,9 +213,22 @@ function getHome(opts) {
     return _json(API + '/recent-anime?page=1&per_page=24').then(function (j) {
       var data = (j && j.data) || [], items = [];
       for (var k = 0; k < data.length; k++) { var cc = _apiCard(data[k]); if (cc) items.push(cc); }
-      return items.length ? [{ title: 'Recently Updated', items: items }] : [];
+      return items.length ? [{ title: 'Recently Updated', id: 'recently-updated', items: items }] : [];
     }).catch(function () { return []; });
   });
+}
+
+// Only the recent list has a pageable endpoint; Spotlight / Top Anime stay fixed.
+function getHomePage(rowId, page, opts) {
+  if (rowId !== 'recently-updated' || page < 2) return Promise.resolve([]);
+  return _json(API + '/recent-anime?page=' + page + '&per_page=24').then(function (j) {
+    var data = (j && j.data) || [], out = [];
+    for (var i = 0; i < data.length; i++) {
+      var card = _apiCard(data[i]);
+      if (card) out.push(card);
+    }
+    return out;
+  }).catch(function () { return []; });
 }
 
 // ── Detail + episodes ───────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ function _domains() {
 function getInfo() {
   return {
     name: 'UHD Movies', lang: 'en', baseUrl: DEFAULT_MAIN,
-    logo: DEFAULT_MAIN + '/favicon.ico', type: 'movie', version: '1.0.3'
+    logo: DEFAULT_MAIN + '/favicon.ico', type: 'movie', version: '1.0.4'
   };
 }
 
@@ -85,20 +85,31 @@ function search(query, page, opts) {
   }).catch(function () { return []; });
 }
 
+var _HOME_ROWS = [
+  { title: 'Latest', id: 'latest', path: '/' },
+  { title: 'Movies', id: 'movies', path: '/movies/' },
+  { title: 'Web Series', id: 'web-series', path: '/web-series/' },
+  { title: '4K HDR', id: '4k-hdr', path: '/4k-hdr/' },
+  { title: 'Netflix', id: 'netflix', path: '/tv-shows/netflix/' }
+];
+
 function getHome(opts) {
-  var rows = [
-    { title: 'Latest', path: '/' },
-    { title: 'Movies', path: '/movies/' },
-    { title: 'Web Series', path: '/web-series/' },
-    { title: '4K HDR', path: '/4k-hdr/' },
-    { title: 'Netflix', path: '/tv-shows/netflix/' }
-  ];
   return _domains().then(function (d) {
-    return Promise.all(rows.map(function (row) {
+    return Promise.all(_HOME_ROWS.map(function (row) {
       return _get(d.main + row.path, d.main + '/').then(function (html) {
-        return { title: row.title, items: _cards(html, d.main) };
-      }).catch(function () { return { title: row.title, items: [] }; });
+        return { title: row.title, id: row.id, items: _cards(html, d.main) };
+      }).catch(function () { return { title: row.title, id: row.id, items: [] }; });
     }));
+  }).catch(function () { return []; });
+}
+
+function getHomePage(rowId, page, opts) {
+  var row = _HOME_ROWS.filter(function (r) { return r.id === rowId; })[0];
+  if (!row || page < 2) return Promise.resolve([]);
+  return _domains().then(function (d) {
+    return _get(d.main + row.path + 'page/' + page + '/', d.main + '/')
+      .then(function (html) { return _cards(html, d.main); })
+      .catch(function () { return []; });
   }).catch(function () { return []; });
 }
 
