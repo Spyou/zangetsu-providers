@@ -12,7 +12,7 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'Kartoons', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.4' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.5' };
 }
 
 function getSettings() {
@@ -260,8 +260,15 @@ function getVideoSources(episodeUrl) {
     if (!j || !j.success || !j.data) {
       throw new Error('Kartoons: ' + ((j && (j.message || j.error)) || 'no links'));
     }
+    var d = j.data, links = null, k;
+    if (Array.isArray(d)) links = d;
+    else if (Array.isArray(d.links)) links = d.links;
+    else if (typeof d === 'object') {
+      for (k in d) if (Array.isArray(d[k])) { links = d[k]; break; }
+    }
+    links = links || [];
     var subs = [], i, t;
-    var rawSubs = j.data.subtitles || [];
+    var rawSubs = (d.subtitles || []);
     for (i = 0; i < rawSubs.length; i++) {
       t = rawSubs[i];
       if (!t || !t.url) continue;
@@ -272,7 +279,7 @@ function getVideoSources(episodeUrl) {
     // Preferred audio first.
     var pref = _audioName(_audio());
     var codeRe = new RegExp('(^|[^a-z])' + _audio() + '([^a-z]|$)', 'i');
-    var links = (j.data.links || []).slice();
+    links = links.slice();
     links.sort(function (a, b) {
       function score(l) {
         var n = (l && l.name) || '';
