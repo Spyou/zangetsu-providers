@@ -12,7 +12,7 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'Kartoons', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.3' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.4' };
 }
 
 function getSettings() {
@@ -68,18 +68,19 @@ function _subName(code) {
   return c.charAt(0).toUpperCase() + c.slice(1);
 }
 
-function _url(base, path) {
+function _url(base, path, prefix) {
   var t = _token();
   var sep = path.indexOf('?') !== -1 ? '&' : '?';
-  return base + '/api/cloudstream/' + path + (t ? sep + 'token=' + encodeURIComponent(t) : '');
+  return base + (prefix || '/api/cloudstream/') + path
+    + (t ? sep + 'token=' + encodeURIComponent(t) : '');
 }
 
 // Try mirrors in order. Only network failures fall through,
 // a real { success: false } answer is passed back.
-function _j(path) {
+function _j(path, prefix) {
   function attempt(i) {
     if (i >= APIS.length) return Promise.resolve(null);
-    return fetch(_url(APIS[i], path), {
+    return fetch(_url(APIS[i], path, prefix), {
       headers: { 'User-Agent': UA, 'Referer': SITE + '/', 'Origin': SITE },
       timeoutMs: 12000
     }).then(function (r) {
@@ -250,12 +251,12 @@ function getVideoSources(episodeUrl) {
   }
   var path;
   if (m[1] === 'movie') {
-    path = 'movie/' + m[2].split('/')[0] + '/links';
+    path = 'movies/' + m[2].split('/')[0] + '/links';
   } else {
     var parts = m[2].split('/');
-    path = 'episode/' + parts[parts.length - 1] + '/links';
+    path = 'shows/episode/' + parts[parts.length - 1] + '/links';
   }
-  return _j(path).then(function (j) {
+  return _j(path, '/api/').then(function (j) {
     if (!j || !j.success || !j.data) {
       throw new Error('Kartoons: ' + ((j && (j.message || j.error)) || 'no links'));
     }
