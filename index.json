@@ -95,7 +95,7 @@
     {
       "id": "kartoons",
       "name": "Kartoons",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "type": "anime",
       "lang": "en",
       "file": "providers/kartoons.js",

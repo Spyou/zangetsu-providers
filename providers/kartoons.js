@@ -12,7 +12,7 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'Kartoons', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.6' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.7' };
 }
 
 function getSettings() {
@@ -245,12 +245,12 @@ function _audioOf(name) {
 
 // Site links are AES-encrypted for the web player; the Stremio addon serves
 // plain streams, so fall back to it when the site gives no usable URL.
-function _stremioStreams(kind, id, season, ep) {
+function _stremioStreams(kind, id) {
   var tail = kind === 'movie'
     ? ('movie/' + id + '.json')
-    : ('series/' + id + '/' + season + ':' + ep + '.json');
-  return fetch('https://api.kartoons.to/' + encodeURIComponent(_token())
-    + '/stream/' + tail, {
+    : ('series/' + encodeURIComponent('kartoons:' + id) + '.json');
+  return fetch('https://api.kartoons.to/api/stremio/stream/' + tail
+    + '?token=' + encodeURIComponent(_token()), {
     headers: { 'User-Agent': UA, 'Referer': SITE + '/' }, timeoutMs: 12000
   }).then(function (r) {
     var j = null; try { j = JSON.parse(r.body || 'null'); } catch (e) {}
@@ -310,7 +310,7 @@ function getVideoSources(episodeUrl) {
       'Kartoons: set your API token in source settings (kartoons.to → Profile → Stremio tab)'));
   }
   var kind = m[1], parts = m[2].split('/');
-  var id = parts[0], season = parts[3] || '1', ep = parts[4] || '1';
+  var id = parts[0];
   var path = kind === 'movie'
     ? ('movies/' + id + '/links')
     : ('shows/episode/' + parts[2] + '/links');
@@ -328,7 +328,7 @@ function getVideoSources(episodeUrl) {
   }).catch(function () { return []; }).then(function (links) {
     var out = _sourceList(links, siteSubs);
     if (out.length) return out;
-    return _stremioStreams(kind, id, season, ep).then(function (sl) {
+    return _stremioStreams(kind, kind === 'movie' ? id : parts[2]).then(function (sl) {
       return _sourceList(sl, []);
     });
   }).then(function (out) {

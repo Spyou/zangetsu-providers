@@ -94,16 +94,12 @@ test('links data can be an object of arrays', async () => {
   assert.equal(sources[0].url, LINK.url);
 });
 
-test('falls back to Stremio streams when site links are encrypted', async () => {
+test('series streams use the Stremio addon episode id', async () => {
   const { ctx, requested } = loadCustom(function (u) {
-    if (u.indexOf('/api/shows/episode/') !== -1) {
-      return ok({ success: true, data: { links: [
-        { name: 'Hindi', url: 'encRIl9kYmFzZTY0YmxvYg' }
-      ] } });
-    }
-    if (u.indexOf('/tok/stream/series/sh-1/2:7.json') !== -1) {
+    if (u.indexOf('/api/stremio/stream/series/kartoons%3Aep-1.json') !== -1) {
       return ok({ streams: [
-        { name: 'Hindi 1080p', url: 'https://cdn.test/play.m3u8' }
+        { name: 'Hindi 1080p', title: 'Hindi 1080p',
+          url: 'https://cdn.test/play.m3u8' }
       ] });
     }
     return ok({ success: false, message: 'Not Found' });
@@ -112,20 +108,16 @@ test('falls back to Stremio streams when site links are encrypted', async () => 
   assert.equal(sources.length, 1);
   assert.equal(sources[0].url, 'https://cdn.test/play.m3u8');
   assert.ok(requested.some(function (u) {
-    return u.indexOf('/tok/stream/series/sh-1/2:7.json') !== -1;
+    return u.indexOf('/api/stremio/stream/series/kartoons%3Aep-1.json?token=tok') !== -1;
   }), 'requested: ' + requested.join(', '));
 });
 
-test('falls back to Stremio streams for movies', async () => {
+test('movie streams use the Stremio addon movie endpoint', async () => {
   const { ctx, requested } = loadCustom(function (u) {
-    if (u.indexOf('/api/movies/') !== -1) {
-      return ok({ success: true, data: { links: [
-        { name: 'Hindi', url: 'encRIl9kYmFzZTY0YmxvYg' }
-      ] } });
-    }
-    if (u.indexOf('/tok/stream/movie/mv-1.json') !== -1) {
+    if (u.indexOf('/api/stremio/stream/movie/mv-1.json') !== -1) {
       return ok({ streams: [
-        { name: 'Hindi 1080p', url: 'https://cdn.test/movie.m3u8' }
+        { name: 'Hindi 1080p', title: 'Hindi 1080p',
+          url: 'https://cdn.test/movie.m3u8' }
       ] });
     }
     return ok({ success: false, message: 'Not Found' });
@@ -134,6 +126,6 @@ test('falls back to Stremio streams for movies', async () => {
   assert.equal(sources.length, 1);
   assert.equal(sources[0].url, 'https://cdn.test/movie.m3u8');
   assert.ok(requested.some(function (u) {
-    return u.indexOf('/tok/stream/movie/mv-1.json') !== -1;
+    return u.indexOf('/api/stremio/stream/movie/mv-1.json?token=tok') !== -1;
   }), 'requested: ' + requested.join(', '));
 });
