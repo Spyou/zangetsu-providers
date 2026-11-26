@@ -12,7 +12,7 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'Kartoons', lang: 'en', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.5' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.6' };
 }
 
 function getSettings() {
@@ -151,7 +151,8 @@ function _ep(showId, seasonSlug, seasonNum, ep, n) {
   var t = _trim(ep.title);
   return { id: 'S' + seasonNum + 'E' + num, number: n,
     title: 'S' + seasonNum + ' E' + num + (t ? ' - ' + t : ''),
-    url: 'kartoons://show/' + showId + '/' + seasonSlug + '/' + (ep._id || ep.id),
+    url: 'kartoons://show/' + showId + '/' + seasonSlug + '/' + (ep._id || ep.id)
+      + '/' + seasonNum + '/' + num,
     thumbnail: ep.image || null };
 }
 
@@ -242,6 +243,65 @@ function _audioOf(name) {
     audioLang: p === 'eng' ? 'en' : p === 'tam' ? 'ta' : p === 'tel' ? 'te' : 'hi' };
 }
 
+// Site links are AES-encrypted for the web player; the Stremio addon serves
+// plain streams, so fall back to it when the site gives no usable URL.
+function _stremioStreams(kind, id, season, ep) {
+  var tail = kind === 'movie'
+    ? ('movie/' + id + '.json')
+    : ('series/' + id + '/' + season + ':' + ep + '.json');
+  return fetch('https://api.kartoons.to/' + encodeURIComponent(_token())
+    + '/stream/' + tail, {
+    headers: { 'User-Agent': UA, 'Referer': SITE + '/' }, timeoutMs: 12000
+  }).then(function (r) {
+    var j = null; try { j = JSON.parse(r.body || 'null'); } catch (e) {}
+    var ss = (j && j.streams) || [], out = [];
+    for (var i = 0; i < ss.length; i++) {
+      if (ss[i] && ss[i].url) {
+        out.push({ name: ss[i].name || ss[i].title || 'Kartoons',
+          url: ss[i].url, subtitles: ss[i].subtitles || [] });
+      }
+    }
+    return out;
+  }).catch(function () { return []; });
+}
+
+function _sourceList(links, subs) {
+  var pref = _audioName(_audio());
+  var codeRe = new RegExp('(^|[^a-z])' + _audio() + '([^a-z]|$)', 'i');
+  links = (links || []).slice();
+  links.sort(function (a, b) {
+    function score(l) {
+      var n = (l && l.name) || '';
+      if (n.toLowerCase().indexOf(pref.toLowerCase()) !== -1) return 2;
+      if (codeRe.test(n)) return 2;
+      return 1;
+    }
+    return score(b) - score(a);
+  });
+  var out = [], seen = {};
+  var hdrs = { 'User-Agent': UA, 'Referer': SITE + '/', 'Origin': SITE };
+  for (var i = 0; i < links.length; i++) {
+    var l = links[i];
+    if (!l || !l.url || !/^https?:\/\//i.test(l.url) || seen[l.url]) continue;
+    seen[l.url] = 1;
+    var hls = /\.m3u8(\?|$)/i.test(l.url);
+    var ao = _audioOf(l.name);
+    var trackSubs = (l.subtitles && l.subtitles.length) ? l.subtitles : subs;
+    var parsed = [], k, s;
+    for (k = 0; k < trackSubs.length; k++) {
+      s = trackSubs[k];
+      if (!s || !s.url) continue;
+      var lang = _subName(s.lang);
+      parsed.push({ url: s.url, lang: lang, label: lang,
+        format: /\.srt(\?|$)/i.test(s.url) ? 'srt' : 'vtt' });
+    }
+    out.push({ url: l.url, quality: _quality(l.name) || 'auto', label: _trim(l.name) || 'Kartoons',
+      container: hls ? 'hls' : 'mp4', headers: hdrs,
+      kind: ao.kind, audioLang: ao.audioLang, subtitles: parsed });
+  }
+  return out;
+}
+
 function getVideoSources(episodeUrl) {
   var m = String(episodeUrl || '').match(/^kartoons:\/\/(movie|show)\/(.+)$/);
   if (!m) return Promise.reject(new Error('Kartoons: bad episode url'));
@@ -249,58 +309,29 @@ function getVideoSources(episodeUrl) {
     return Promise.reject(new Error(
       'Kartoons: set your API token in source settings (kartoons.to → Profile → Stremio tab)'));
   }
-  var path;
-  if (m[1] === 'movie') {
-    path = 'movies/' + m[2].split('/')[0] + '/links';
-  } else {
-    var parts = m[2].split('/');
-    path = 'shows/episode/' + parts[parts.length - 1] + '/links';
-  }
+  var kind = m[1], parts = m[2].split('/');
+  var id = parts[0], season = parts[3] || '1', ep = parts[4] || '1';
+  var path = kind === 'movie'
+    ? ('movies/' + id + '/links')
+    : ('shows/episode/' + parts[2] + '/links');
+  var siteSubs = [];
   return _j(path, '/api/').then(function (j) {
-    if (!j || !j.success || !j.data) {
-      throw new Error('Kartoons: ' + ((j && (j.message || j.error)) || 'no links'));
+    if (!j || !j.success || !j.data) return [];
+    var d = j.data;
+    siteSubs = (d && d.subtitles) || [];
+    if (Array.isArray(d)) return d;
+    if (Array.isArray(d.links)) return d.links;
+    if (typeof d === 'object') {
+      for (var k in d) if (Array.isArray(d[k])) return d[k];
     }
-    var d = j.data, links = null, k;
-    if (Array.isArray(d)) links = d;
-    else if (Array.isArray(d.links)) links = d.links;
-    else if (typeof d === 'object') {
-      for (k in d) if (Array.isArray(d[k])) { links = d[k]; break; }
-    }
-    links = links || [];
-    var subs = [], i, t;
-    var rawSubs = (d.subtitles || []);
-    for (i = 0; i < rawSubs.length; i++) {
-      t = rawSubs[i];
-      if (!t || !t.url) continue;
-      var lang = _subName(t.lang);
-      subs.push({ url: t.url, lang: lang, label: lang,
-        format: /\.srt(\?|$)/i.test(t.url) ? 'srt' : 'vtt' });
-    }
-    // Preferred audio first.
-    var pref = _audioName(_audio());
-    var codeRe = new RegExp('(^|[^a-z])' + _audio() + '([^a-z]|$)', 'i');
-    links = links.slice();
-    links.sort(function (a, b) {
-      function score(l) {
-        var n = (l && l.name) || '';
-        if (n.toLowerCase().indexOf(pref.toLowerCase()) !== -1) return 2;
-        if (codeRe.test(n)) return 2;
-        return 1;
-      }
-      return score(b) - score(a);
+    return [];
+  }).catch(function () { return []; }).then(function (links) {
+    var out = _sourceList(links, siteSubs);
+    if (out.length) return out;
+    return _stremioStreams(kind, id, season, ep).then(function (sl) {
+      return _sourceList(sl, []);
     });
-    var out = [], seen = {};
-    var hdrs = { 'User-Agent': UA, 'Referer': SITE + '/', 'Origin': SITE };
-    for (i = 0; i < links.length; i++) {
-      var l = links[i];
-      if (!l || !l.url || seen[l.url]) continue;
-      seen[l.url] = 1;
-      var hls = /\.m3u8(\?|$)/i.test(l.url);
-      var ao = _audioOf(l.name);
-      out.push({ url: l.url, quality: _quality(l.name) || 'auto', label: _trim(l.name) || 'Kartoons',
-        container: hls ? 'hls' : 'mp4', headers: hdrs,
-        kind: ao.kind, audioLang: ao.audioLang, subtitles: subs });
-    }
+  }).then(function (out) {
     if (!out.length) throw new Error('Kartoons: no playable links');
     return out;
   });

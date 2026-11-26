@@ -16,6 +16,26 @@ const LINKS = {
   }
 };
 
+function loadCustom(fetchImpl) {
+  const requested = [];
+  const ctx = {
+    console: console,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
+    Date: Date,
+    __settings: { kartoons: { token: 'tok' } },
+    fetch: function (url) {
+      requested.push(String(url));
+      return fetchImpl(String(url));
+    }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  return { ctx: ctx, requested: requested };
+}
+
+function ok(body) { return Promise.resolve({ body: JSON.stringify(body), headers: {} }); }
+
 function load(correctUrls, body) {
   const requested = [];
   const ctx = {
@@ -72,4 +92,48 @@ test('links data can be an object of arrays', async () => {
   const sources = await ctx.getVideoSources('kartoons://show/sh-1/s1/ep-1');
   assert.equal(sources.length, 1);
   assert.equal(sources[0].url, LINK.url);
+});
+
+test('falls back to Stremio streams when site links are encrypted', async () => {
+  const { ctx, requested } = loadCustom(function (u) {
+    if (u.indexOf('/api/shows/episode/') !== -1) {
+      return ok({ success: true, data: { links: [
+        { name: 'Hindi', url: 'encRIl9kYmFzZTY0YmxvYg' }
+      ] } });
+    }
+    if (u.indexOf('/tok/stream/series/sh-1/2:7.json') !== -1) {
+      return ok({ streams: [
+        { name: 'Hindi 1080p', url: 'https://cdn.test/play.m3u8' }
+      ] });
+    }
+    return ok({ success: false, message: 'Not Found' });
+  });
+  const sources = await ctx.getVideoSources('kartoons://show/sh-1/season-2/ep-1/2/7');
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].url, 'https://cdn.test/play.m3u8');
+  assert.ok(requested.some(function (u) {
+    return u.indexOf('/tok/stream/series/sh-1/2:7.json') !== -1;
+  }), 'requested: ' + requested.join(', '));
+});
+
+test('falls back to Stremio streams for movies', async () => {
+  const { ctx, requested } = loadCustom(function (u) {
+    if (u.indexOf('/api/movies/') !== -1) {
+      return ok({ success: true, data: { links: [
+        { name: 'Hindi', url: 'encRIl9kYmFzZTY0YmxvYg' }
+      ] } });
+    }
+    if (u.indexOf('/tok/stream/movie/mv-1.json') !== -1) {
+      return ok({ streams: [
+        { name: 'Hindi 1080p', url: 'https://cdn.test/movie.m3u8' }
+      ] });
+    }
+    return ok({ success: false, message: 'Not Found' });
+  });
+  const sources = await ctx.getVideoSources('kartoons://movie/mv-1');
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].url, 'https://cdn.test/movie.m3u8');
+  assert.ok(requested.some(function (u) {
+    return u.indexOf('/tok/stream/movie/mv-1.json') !== -1;
+  }), 'requested: ' + requested.join(', '));
 });
