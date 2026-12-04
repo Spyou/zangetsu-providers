@@ -93,13 +93,13 @@
       "nsfw": false
     },
     {
-      "id": "kartoons",
-      "name": "Kartoons",
-      "version": "1.0.7",
+      "id": "aniwave",
+      "name": "AniWave",
+      "version": "0.2.6",
       "type": "anime",
       "lang": "en",
-      "file": "providers/kartoons.js",
-      "logo": "icons/kartoons.png",
+      "file": "providers/aniwave.js",
+      "logo": "icons/aniwave.png",
       "nsfw": false
     }
   ]
