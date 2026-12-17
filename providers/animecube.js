@@ -1,12 +1,13 @@
 // AnimeCube — Donghua (Chinese animation) source. Site: https://animecube.live
 //
-// Next.js App Router site: listings come from the server-rendered RSC payload
-// (no clean list API) + the sitemap for search; episode streams come from a
-// plaintext JSON API (`/api/anime/<slug>/episode/<epSlug>/sources`) that returns
-// `{platform, videoId, privateId}` for Dailymotion (the primary host) / Rumble.
-// Both resolve to a plain HLS m3u8: Dailymotion via its GEO endpoint with the
-// animecube embedder + the privateId; Rumble via its embedJS API. Chinese audio
-// + subs only — there is no dub on this site.
+// Catalog/titles come from the site's JSON APIs (`/api/catalog`,
+// `/api/watch/<episodeCode>/context`). Episode streams come from
+// `/api/watch/<episodeCode>/sources`, which returns an AES-256-GCM payload (the
+// key is SHA-256 of the client's `X-Obf` header token). Decrypted sources carry
+// `{platform, videoId, privateId, quality}` for Dailymotion (the primary host)
+// / Rumble. Both resolve to a plain HLS m3u8: Dailymotion via its GEO endpoint
+// with the animecube embedder + the privateId; Rumble via its embedJS API.
+// Chinese audio + subs only — there is no dub on this site.
 
 var SOURCE_ID = (typeof __SOURCE_ID !== 'undefined' && __SOURCE_ID)
   ? String(__SOURCE_ID) : 'animecube';
@@ -17,91 +18,60 @@ var UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
 
 function getInfo() {
   return { name: 'AnimeCube', lang: 'zh', baseUrl: SITE,
-    logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.5' };
+    logo: SITE + '/favicon.ico', type: 'anime', version: '1.1.0' };
 }
 
-function _get(url, ref) {
-  return fetch(url, { headers: { 'User-Agent': UA, 'Referer': ref || SITE + '/' } })
+function _get(url, ref, headers) {
+  var h = { 'User-Agent': UA, 'Referer': ref || SITE + '/' };
+  if (headers) for (var k in headers) if (headers[k]) h[k] = headers[k];
+  return fetch(url, { headers: h })
     .then(function (r) { return r.body || ''; }).catch(function () { return ''; });
 }
-function _json(url, ref) {
-  return _get(url, ref).then(function (b) {
+function _json(url, ref, headers) {
+  return _get(url, ref, headers).then(function (b) {
     try { return JSON.parse(b); } catch (e) { return null; }
   });
-}
-
-// ── RSC helpers ──────────────────────────────────────────────────────────────
-// The page data lives in `self.__next_f.push([1,"<escaped>"])` script chunks.
-// Concatenate them and lightly un-escape so the embedded JSON can be regex-mined.
-function _rsc(html) {
-  var parts = [];
-  var re = /self\.__next_f\.push\(\[1,"((?:\\.|[^"\\])*)"\]\)/g;
-  var m;
-  while ((m = re.exec(html)) !== null) parts.push(m[1]);
-  var s = parts.join('');
-  return s
-    .replace(/\\u([0-9a-fA-F]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
-    .replace(/\\\//g, '/')
-    .replace(/\\n/g, '\n')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\');
-}
-
-function _field(obj, key) {
-  var m = obj.match(new RegExp('"' + key + '":"((?:\\\\.|[^"\\\\])*)"'));
-  return m ? m[1] : null;
-}
-
-// Pull every anime card object ({slug,title,coverImage,...}) out of an RSC blob.
-function _cards(rsc) {
-  var out = [];
-  var seen = {};
-  // Anime objects carry "slug" + "coverImage"; they contain only string/array
-  // values (no nested objects), so a brace-balanced-free match is safe.
-  var re = /\{[^{}]*?"slug":"[a-z0-9\-]+"[^{}]*?\}/g;
-  var m;
-  while ((m = re.exec(rsc)) !== null) {
-    var o = m[0];
-    var slug = _field(o, 'slug');
-    if (!slug || seen[slug] || !/coverImage|title/.test(o)) continue;
-    seen[slug] = 1;
-    var genres = [];
-    var gm = o.match(/"genres":\[([^\]]*)\]/);
-    if (gm) genres = (gm[1].match(/"([^"]+)"/g) || []).map(function (x) { return x.replace(/"/g, ''); });
-    var year = _field(o, 'year');
-    var rm = o.match(/"rating":\s*([0-9.]+)/);
-    var um = o.match(/"(?:lastEpisodeAddedAt|latestEpisodePublishedAt|updatedAt)":"([^"]+)"/);
-    out.push({
-      id: slug, title: _field(o, 'title') || _titleFromSlug(slug),
-      cover: _field(o, 'coverImage') || null, url: slug,
-      type: 'anime', sourceId: SOURCE_ID,
-      genres: genres, year: year ? parseInt(year, 10) : null,
-      rating: rm ? parseFloat(rm[1]) : 0, updatedAt: um ? um[1] : '',
-    });
-  }
-  return out;
 }
 
 function _titleFromSlug(s) {
   return String(s).replace(/-/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 }
 
+// ── Catalog ──────────────────────────────────────────────────────────────────
+var _catalogCache = null;
+function _catalog() {
+  if (_catalogCache) return Promise.resolve(_catalogCache);
+  return _json(SITE + '/api/catalog').then(function (j) {
+    var items = (j && j.success && j.data && j.data.items) || [];
+    if (items.length) _catalogCache = items;
+    return items;
+  }).catch(function () { return []; });
+}
+
+function _card(it) {
+  return {
+    id: it.animeCode, title: it.title || _titleFromSlug(it.animeCode),
+    cover: it.coverImage || null, url: it.animeCode,
+    type: 'anime', sourceId: SOURCE_ID,
+    year: it.year || null, rating: 0,
+    updatedAt: it.latestEpisodePublishedAt || '',
+  };
+}
+
 // ── Listings ─────────────────────────────────────────────────────────────────
 function getHome(opts) {
-  return _get(SITE + '/').then(function (html) {
-    var cards = _cards(_rsc(html));
+  return _catalog().then(function (items) {
+    var cards = items.map(_card);
     if (!cards.length) return [];
-    // The app uses row[0] as the hero carousel, so a single row leaves no
-    // content rows below it. Build a few rows from the catalog. The cards
-    // carry rating + last-updated (ISO strings sort chronologically) for
-    // ordering; we slice different sorts so the rows aren't identical.
     var updated = cards.slice().sort(function (a, b) {
       return (b.updatedAt || '') < (a.updatedAt || '') ? -1 : ((b.updatedAt || '') > (a.updatedAt || '') ? 1 : 0);
     });
-    var rated = cards.slice().sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); });
+    var ongoing = items.filter(function (it) {
+      return it.status === 'ongoing' && (it.primaryWatchEpisodeCode || it.latestWatchEpisodeCode);
+    }).map(_card);
     var rows = [
       { title: 'New Episodes', items: updated.slice(0, 24) },
-      { title: 'Top Rated', items: rated.slice(0, 24) },
+      { title: 'Ongoing', items: ongoing.slice(0, 24) },
       { title: 'All Donghua', items: cards },
     ];
     return rows.filter(function (r) { return r.items.length; });
@@ -122,71 +92,94 @@ function popular(opts) {
   });
 }
 
-// Search: the site has no search API, but its sitemap lists every title (~50),
-// so we fetch it once (cached) and substring-match the query against the slugs.
-var _sitemap = null;
-function _slugs() {
-  if (_sitemap) return Promise.resolve(_sitemap);
-  return _get(SITE + '/sitemap.xml').then(function (xml) {
-    var slugs = [], seen = {}, re = /\/anime\/([a-z0-9\-]+)/g, m;
-    while ((m = re.exec(xml)) !== null) { if (!seen[m[1]]) { seen[m[1]] = 1; slugs.push(m[1]); } }
-    _sitemap = slugs;
-    return slugs;
-  }).catch(function () { return []; });
-}
-
 function search(query, page, opts) {
   var q = String(query || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   if (!q) return Promise.resolve([]);
   var toks = q.split(' ');
-  return _slugs().then(function (slugs) {
-    var hits = slugs.filter(function (s) {
-      var hay = s.replace(/-/g, ' ');
+  return _catalog().then(function (items) {
+    var hits = items.filter(function (it) {
+      var hay = ((it.title || '') + ' ' + (it.aliases || []).join(' '))
+        .toLowerCase().replace(/[^a-z0-9]+/g, ' ');
       for (var i = 0; i < toks.length; i++) if (hay.indexOf(toks[i]) === -1) return false;
       return true;
     });
-    return hits.slice(0, 30).map(function (s) {
-      return { id: s, title: _titleFromSlug(s), cover: null, url: s, type: 'anime', sourceId: SOURCE_ID };
-    });
+    return hits.slice(0, 30).map(_card);
   });
 }
 
 // ── Detail + episodes ────────────────────────────────────────────────────────
+function _context(episodeCode) {
+  var ref = SITE + '/watch/' + encodeURIComponent(episodeCode);
+  return _json(SITE + '/api/watch/' + encodeURIComponent(episodeCode) + '/context', ref)
+    .then(function (j) {
+      if (!j || !j.success || !j.data) throw new Error('AnimeCube: context failed');
+      return j.data;
+    });
+}
+
+function _episodes(d, slug) {
+  var tabs = d.episodeTabs || [];
+  var seen = {}, out = [], n = 0;
+  for (var t = 0; t < tabs.length; t++) {
+    var groups = tabs[t].episodeGroups || [];
+    for (var g = 0; g < groups.length; g++) {
+      var eps = groups[g].episodes || [];
+      for (var e = 0; e < eps.length; e++) {
+        var ep = eps[e];
+        if (!ep || !ep.episodeCode || seen[ep.episodeCode]) continue;
+        seen[ep.episodeCode] = 1;
+        n++;
+        out.push({
+          id: ep.episodeCode, number: n,
+          title: ep.title || ep.selectionTitle || ('Episode ' + n),
+          url: 'animecube://' + slug + '|' + ep.episodeCode,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function _detail(slug, fallback, a, episodes) {
+  var tags = [];
+  function push(v) { if (v && tags.indexOf(v) === -1) tags.push(v); }
+  var c = (a && a.classification) || {};
+  push(c.world);
+  (c.themes || []).forEach(push);
+  (c.storyGenres || []).forEach(push);
+  return {
+    id: slug, title: (a && a.title) || (fallback && fallback.title) || _titleFromSlug(slug),
+    englishTitle: null,
+    cover: (a && a.coverImage) || (fallback && fallback.coverImage) || null,
+    url: slug,
+    description: (a && a.description) || 'Donghua (Chinese animation) — subbed.',
+    status: (a && a.status) || 'unknown',
+    genres: tags, studios: [], type: 'anime',
+    sourceId: SOURCE_ID,
+    year: (a && a.year) || (fallback && fallback.year) || null,
+    malId: null, episodes: episodes,
+    subCount: episodes.length, dubCount: 0,
+  };
+}
+
 function getDetail(url, opts) {
-  var slug = String(url);
-  return _get(SITE + '/anime/' + encodeURIComponent(slug)).then(function (html) {
-    var rsc = _rsc(html);
-    var card = null;
-    var cards = _cards(rsc);
-    for (var i = 0; i < cards.length; i++) if (cards[i].id === slug) { card = cards[i]; break; }
-    card = card || {};
-
-    // Episodes are `<slug>-tab-<T>-ep-<N>` slugs in the RSC. Collect uniques,
-    // order by (tab, episode), and number them sequentially for the list.
-    var seen = {}, eps = [];
-    var re = new RegExp('"(' + slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-tab-(\\d+)-ep-(\\d+))"', 'g');
-    var m;
-    while ((m = re.exec(rsc)) !== null) {
-      if (seen[m[1]]) continue;
-      seen[m[1]] = 1;
-      eps.push({ epSlug: m[1], tab: parseInt(m[2], 10), ep: parseInt(m[3], 10) });
-    }
-    eps.sort(function (a, b) { return a.tab - b.tab || a.ep - b.ep; });
-    var episodes = [];
-    for (var k = 0; k < eps.length; k++) {
-      var n = k + 1;
-      episodes.push({ id: eps[k].epSlug, number: n, title: 'Episode ' + n,
-        url: 'animecube://' + slug + '|' + eps[k].epSlug });
-    }
-
-    return {
-      id: slug, title: card.title || _titleFromSlug(slug), englishTitle: null,
-      cover: card.cover || null, url: slug,
-      description: 'Donghua (Chinese animation) — subbed.',
-      status: 'unknown', genres: card.genres || [], studios: [], type: 'anime',
-      sourceId: SOURCE_ID, year: card.year || null, malId: null,
-      episodes: episodes, subCount: episodes.length, dubCount: 0,
-    };
+  var slug = String(url || '').trim();
+  return _catalog().then(function (items) {
+    var it = null;
+    for (var i = 0; i < items.length; i++) if (items[i].animeCode === slug) { it = items[i]; break; }
+    var code = it && (it.primaryWatchEpisodeCode || it.latestWatchEpisodeCode);
+    if (!code) return _detail(slug, it, null, []);
+    return _context(code).then(function (d) {
+      return _detail(slug, it, d.anime, _episodes(d, slug));
+    }).catch(function () {
+      var alt = it && it.latestWatchEpisodeCode;
+      if (alt && alt !== code) {
+        return _context(alt).then(function (d) {
+          return _detail(slug, it, d.anime, _episodes(d, slug));
+        }).catch(function () { return _detail(slug, it, null, []); });
+      }
+      return _detail(slug, it, null, []);
+    });
   });
 }
 
@@ -195,46 +188,61 @@ function getEpisodes(url, opts) {
 }
 
 // ── Streams ──────────────────────────────────────────────────────────────────
+function _obf() {
+  var h = '0123456789abcdef', s = '';
+  for (var i = 0; i < 32; i++) s += h.charAt(Math.floor(Math.random() * 16));
+  return s;
+}
+
+// Server encrypts the sources JSON with AES-256-GCM: `d` = base64(IV[12] || ct || tag[16]),
+// key = SHA-256(X-Obf). The sandbox only exposes AES-CTR, so decrypt the ciphertext
+// with CTR starting at counter IV||0x00000002 and skip the GCM tag check (TLS,
+// and a wrong key/IV just fails JSON.parse).
+function _decrypt(d, token) {
+  var bytes = base64ToBytes(String(d || ''));
+  if (bytes.length < 29) return Promise.reject(new Error('AnimeCube: bad encrypted payload'));
+  var iv = Array.prototype.slice.call(bytes, 0, 12);
+  var ct = Array.prototype.slice.call(bytes, 12, bytes.length - 16);
+  var counterHex = bytesToHex(iv) + '00000002';
+  return Promise.resolve(sha256Hex(token)).then(function (keyHex) {
+    return Promise.resolve(aesCtrDecrypt({ keyHex: keyHex, counterHex: counterHex, dataB64: bytesToB64(ct) }));
+  }).then(function (str) { return JSON.parse(String(str)); });
+}
+
 function getVideoSources(episodeUrl) {
   var raw = String(episodeUrl).replace('animecube://', '');
   var cut = raw.indexOf('|');
   if (cut < 0) return Promise.reject(new Error('AnimeCube: bad episode url'));
   var slug = raw.slice(0, cut);
-  var epSlug = raw.slice(cut + 1);
-  var tm = epSlug.match(/-tab-(\d+)-ep-(\d+)/);
-  if (!tm) return Promise.reject(new Error('AnimeCube: bad episode slug'));
-  var seasonId = 'tab-' + tm[1];
+  var epCode = raw.slice(cut + 1);
+  if (!epCode) return Promise.reject(new Error('AnimeCube: bad episode code'));
 
-  // The per-season `v=` token rotates; it lives in the (plaintext) versions map.
-  return _json(SITE + '/api/anime-sources-versions', SITE + '/anime/' + slug).then(function (reg) {
-    var by = (reg && reg.bySeason && reg.bySeason[slug]) || {};
-    var primaryId = null, token = null;
-    for (var p in by) { if (by[p] && by[p][seasonId]) { primaryId = p; token = by[p][seasonId]; break; } }
-    if (!token) throw new Error('AnimeCube: no version token');
-    var su = SITE + '/api/anime/' + slug + '/episode/' + epSlug + '/sources'
-      + '?v=' + encodeURIComponent(token)
-      + '&primaryTabId=' + encodeURIComponent(primaryId)
-      + '&seasonId=' + encodeURIComponent(seasonId);
-    return _json(su, SITE + '/anime/' + slug).then(function (j) {
-      var list = (j && j.sources) || [];
-      var jobs = [];
-      for (var i = 0; i < list.length; i++) {
-        var s = list[i];
-        if (!s || !s.platform) continue;
-        if (s.platform === 'dailymotion' && (s.privateId || s.videoId)) {
-          // Dailymotion videos are embed-restricted to animecube.live; the geo
-          // endpoint serves the HLS manifest when the matching `embedder` is set.
-          jobs.push(_dailymotion(s.privateId || s.videoId, s.quality, slug));
-        } else if (s.platform === 'rumble' && s.videoId) {
-          jobs.push(_rumble(s.videoId, s.quality));
-        }
+  var token = _obf();
+  var ref = SITE + '/watch/' + encodeURIComponent(epCode);
+  var su = SITE + '/api/watch/' + encodeURIComponent(epCode) + '/sources';
+  return _json(su, ref, { 'X-Obf': token, 'Accept': 'application/json' }).then(function (j) {
+    if (!j || !j.success) throw new Error('AnimeCube: sources failed');
+    var data = j.data || {};
+    return data.d ? _decrypt(data.d, token) : data;
+  }).then(function (p) {
+    var list = (p && p.sources) || [];
+    var jobs = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s || !s.platform) continue;
+      if (s.platform === 'dailymotion' && (s.privateId || s.videoId)) {
+        // Dailymotion videos are embed-restricted to animecube.live; the geo
+        // endpoint serves the HLS manifest when the matching `embedder` is set.
+        jobs.push(_dailymotion(s.privateId || s.videoId, s.quality, epCode));
+      } else if (s.platform === 'rumble' && s.videoId) {
+        jobs.push(_rumble(s.videoId, s.quality));
       }
-      return Promise.all(jobs).then(function (arrs) {
-        var out = [];
-        for (var a = 0; a < arrs.length; a++) if (arrs[a] && arrs[a].length) out = out.concat(arrs[a]);
-        if (!out.length) throw new Error('AnimeCube: no playable sources');
-        return out;
-      });
+    }
+    return Promise.all(jobs).then(function (arrs) {
+      var out = [];
+      for (var a = 0; a < arrs.length; a++) if (arrs[a] && arrs[a].length) out = out.concat(arrs[a]);
+      if (!out.length) throw new Error('AnimeCube: no playable sources');
+      return out;
     });
   });
 }
@@ -243,10 +251,10 @@ function getVideoSources(episodeUrl) {
 // animecube.live embedder, so the public metadata API 403s (DM010); the GEO
 // endpoint with the matching `embedder` returns the HLS manifest. Use the
 // `privateId` (the embed key) as the video id.
-function _dailymotion(privateId, quality, slug) {
+function _dailymotion(privateId, quality, epCode) {
   if (!privateId) return Promise.resolve([]);
   var u = 'https://geo.dailymotion.com/video/' + encodeURIComponent(privateId)
-    + '.json?legacy=true&embedder=' + encodeURIComponent(SITE + '/anime/' + slug);
+    + '.json?legacy=true&embedder=' + encodeURIComponent(SITE + '/watch/' + epCode);
   var dmRef = 'https://geo.dailymotion.com/';
   var hdr = { 'User-Agent': UA, 'Referer': dmRef };
   return _json(u, dmRef).then(function (j) {
