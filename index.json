@@ -3,6 +3,15 @@
   "description": "Streaming sources for the Zangetsu app. Maintained by Spyou.",
   "sources": [
     {
+      "id": "aniembed",
+      "name": "AniEmbed",
+      "version": "1.0.0",
+      "type": "anime",
+      "lang": "en",
+      "file": "providers/aniembed.js",
+      "nsfw": false
+    },
+    {
       "id": "anikoto",
       "name": "AniKoto",
       "version": "1.0.9",

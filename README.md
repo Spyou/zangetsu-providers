@@ -23,6 +23,7 @@ One manifest = many sources. This default repo is added on first launch, so user
 
 | Source | Type | Notes |
 | --- | --- | --- |
+| AniEmbed | Anime | AniList catalogue with sub and dub streams where available. |
 | HiAnime | Anime | Sub and dub, multiple subtitle languages. |
 | 4K HDHub | Movie / Series | Movies and series up to 2160p / HDR. |
 | UHD Movies | Movie / Series | Movies and series, high-bitrate releases. |
