@@ -5,7 +5,7 @@ var API = 'https://pp.animex.one/rest/api/sources';
 var FIELDS = 'id idMal episodes nextAiringEpisode { episode } title { english romaji } coverImage { large } description(asHtml:false) genres status seasonYear';
 
 function getInfo() {
-  return { name: 'AniEmbed', lang: 'en', baseUrl: SITE, logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.0' };
+  return { name: 'AniEmbed', lang: 'en', baseUrl: SITE, logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.1' };
 }
 function _query(query, variables) {
   return fetch('https://graphql.anilist.co', {
@@ -55,15 +55,19 @@ function getVideoSources(episodeUrl) {
   return fetch(embed).then(function (r) {
     var m = String(r.body || '').match(/\bid:"([^"\\]+)",anilistId:/);
     if (!m) throw new Error('AniEmbed: anime unavailable');
-    var url = API + '?id=' + encodeURIComponent(m[1]) + '&epNum=' + p[3] + '&type=' + cat + '&providerId=nero';
-    return fetch(url, { headers: { Referer: SITE + '/', Origin: SITE } });
-  }).then(function (r) {
-    var j = JSON.parse(r.body || '{}');
-    return (j.sources || []).filter(function (s) { return s && s.url; }).map(function (s) {
-      return { url: s.url, quality: s.quality || 'auto', container: 'hls', headers: j.headers || {},
-        kind: cat, audioLang: cat === 'dub' ? 'en' : 'ja', subtitles: (j.tracks || []).filter(function (t) {
-          return t && (t.url || t.file) && (!t.kind || t.kind === 'captions' || t.kind === 'subtitles');
-        }).map(function (t) { return { url: t.url || t.file, label: t.label || 'Sub', lang: t.label || 'Sub', format: 'vtt' }; }) };
-    });
+    var providers = cat === 'sub' ? ['zuna', 'nero', 'yuki'] : ['nero', 'yuki'];
+    return Promise.all(providers.map(function (provider) {
+      var url = API + '?id=' + encodeURIComponent(m[1]) + '&epNum=' + p[3] + '&type=' + cat + '&providerId=' + provider;
+      return fetch(url, { headers: { Referer: SITE + '/', Origin: SITE } }).then(function (response) {
+        var j = JSON.parse(response.body || '{}');
+        return (j.sources || []).filter(function (s) { return s && s.url; }).map(function (s) {
+          return { url: s.url, label: 'AniEmbed ' + provider, quality: s.quality || 'auto', container: 'hls', headers: j.headers || {},
+            kind: cat, audioLang: cat === 'dub' ? 'en' : 'ja', subtitles: (j.tracks || []).filter(function (t) {
+              return t && (t.url || t.file) && (!t.kind || t.kind === 'captions' || t.kind === 'subtitles')
+                && !/thumbnail|storyboard/i.test((t.url || t.file) + ' ' + (t.label || ''));
+            }).map(function (t) { return { url: t.url || t.file, label: t.label || 'Sub', lang: t.lang || t.label || 'Sub', format: 'vtt', 'default': !!t['default'] }; }) };
+        });
+      }).catch(function () { return []; });
+    })).then(function (lists) { return [].concat.apply([], lists); });
   });
 }
