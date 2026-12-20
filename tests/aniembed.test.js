@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const calls = [];
 const anime = { id: 151807, idMal: 52299, episodes: 12, nextAiringEpisode: { episode: 4 }, title: { english: 'Solo Leveling' }, coverImage: {}, genres: [] };
-const ctx = { fetch: async (url, opts) => {
+const ctx = { setTimeout, clearTimeout, fetch: async (url, opts) => {
   calls.push({ url, opts });
   if (url.includes('graphql')) return { body: JSON.stringify({ data: opts.body.includes('Page(') ? { Page: { media: [anime] } } : { Media: anime } }) };
   if (url.includes('/e/')) return { body: 'id:"solo-leveling-cgjkx",anilistId:151807' };
@@ -24,6 +24,7 @@ vm.runInContext(fs.readFileSync('providers/aniembed.js', 'utf8'), ctx);
   const subSources = await ctx.getVideoSources('aniembed://sub/151807/1');
   assert.equal(subSources.length, 2);
   assert.equal(subSources[0].label, 'AniEmbed zuna');
+  assert.ok(calls.filter(c => c.url.includes('providerId=')).every(c => c.opts.timeoutMs === 3000));
   await assert.rejects(ctx.getVideoSources('invalid'));
   console.log('AniEmbed tests passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

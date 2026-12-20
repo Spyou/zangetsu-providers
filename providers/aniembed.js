@@ -5,7 +5,7 @@ var API = 'https://pp.animex.one/rest/api/sources';
 var FIELDS = 'id idMal episodes nextAiringEpisode { episode } title { english romaji } coverImage { large } description(asHtml:false) genres status seasonYear';
 
 function getInfo() {
-  return { name: 'AniEmbed', lang: 'en', baseUrl: SITE, logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.1' };
+  return { name: 'AniEmbed', lang: 'en', baseUrl: SITE, logo: SITE + '/favicon.ico', type: 'anime', version: '1.0.2' };
 }
 function _query(query, variables) {
   return fetch('https://graphql.anilist.co', {
@@ -58,7 +58,11 @@ function getVideoSources(episodeUrl) {
     var providers = cat === 'sub' ? ['zuna', 'nero', 'yuki'] : ['nero', 'yuki'];
     return Promise.all(providers.map(function (provider) {
       var url = API + '?id=' + encodeURIComponent(m[1]) + '&epNum=' + p[3] + '&type=' + cat + '&providerId=' + provider;
-      return fetch(url, { headers: { Referer: SITE + '/', Origin: SITE } }).then(function (response) {
+      var timer;
+      return Promise.race([fetch(url, { headers: { Referer: SITE + '/', Origin: SITE }, timeoutMs: 3000 }),
+        new Promise(function (resolve) { timer = setTimeout(function () { resolve(null); }, 3000); })]).then(function (response) {
+        clearTimeout(timer);
+        if (!response) return [];
         var j = JSON.parse(response.body || '{}');
         return (j.sources || []).filter(function (s) { return s && s.url; }).map(function (s) {
           return { url: s.url, label: 'AniEmbed ' + provider, quality: s.quality || 'auto', container: 'hls', headers: j.headers || {},
@@ -67,7 +71,7 @@ function getVideoSources(episodeUrl) {
                 && !/thumbnail|storyboard/i.test((t.url || t.file) + ' ' + (t.label || ''));
             }).map(function (t) { return { url: t.url || t.file, label: t.label || 'Sub', lang: t.lang || t.label || 'Sub', format: 'vtt', 'default': !!t['default'] }; }) };
         });
-      }).catch(function () { return []; });
+      }).catch(function () { clearTimeout(timer); return []; });
     })).then(function (lists) { return [].concat.apply([], lists); });
   });
 }
